@@ -107,7 +107,8 @@ def consolidate(facts):
         # Do not erase case or operators: x < 5 and x > 5 are different facts,
         # as are case-sensitive identifiers. Headings may normalize more freely.
         literal_key = fact["quote"]
-        key = (literal_key, fact["kind"], fact["origin"])
+        # Identical wording can describe different projects; retain that context.
+        key = (literal_key, fact["kind"], fact["origin"], fact["theme"])
         if key not in unique:
             unique[key] = {**fact, "source_ids": list(fact["source_ids"]),
                            "timestamps": list(fact["timestamps"])}
@@ -424,8 +425,9 @@ def group_document(sections, facts, language, model, progress):
         answer = chat_json("请把主题标题翻译成简洁的中文，保留项目和技术名称。只翻译标题，不写事实。",
                            {"titles": [s["heading"] for s in result]}, schema, model, tokens=1600,
                            stage="heading_translation", batch_index=1, batch_total=1)
-        titles = {item["original"]: item["chinese"] for item in answer.get("titles", [])
-                  if isinstance(item, dict) and isinstance(item.get("original"), str) and isinstance(item.get("chinese"), str)}
+        titles = {item["original"]: item["chinese"].strip() for item in answer.get("titles", [])
+                  if isinstance(item, dict) and isinstance(item.get("original"), str)
+                  and isinstance(item.get("chinese"), str) and item["chinese"].strip()}
         for section in result:
             section["heading"] = titles.get(section["heading"], section["heading"])
     return result
