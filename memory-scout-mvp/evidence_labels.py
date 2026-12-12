@@ -31,7 +31,7 @@ def coverage_summary(report):
     text = (f"Searched {searched:,} of {corpus:,} excerpts. The model read only {read:,} of them. "
             "Searching the whole corpus does not mean every matching record was read.")
     if omitted:
-        text += f" {omitted:,} relevant excerpts were left out by the model evidence budget."
+        text += f" {omitted:,} matching/context candidates were left out by the model evidence budget."
     return text, bool(omitted)
 
 

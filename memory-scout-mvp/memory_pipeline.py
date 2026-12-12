@@ -102,22 +102,35 @@ def parse_facts(answer, sources):
 
 def consolidate(facts):
     """Merge repeated literal facts without erasing distinct updates or roles."""
+    def same_theme(left, right):
+        if normalize(left) == normalize(right):
+            return True
+        # Conversation titles can add reporting words around the same project.
+        # Require a substantial contained topic, not merely shared vocabulary:
+        # "Comet expense tracker" and "Comet inventory tracker" stay separate.
+        reporting = {"study", "learning", "practice", "update", "updates",
+                     "notes", "report", "reports", "project", "projects"}
+        a, b = set(tokens(left)) - reporting, set(tokens(right)) - reporting
+        return len(a & b) >= 2 and (a <= b or b <= a)
+
     unique = {}
     for fact in facts:
         # Do not erase case or operators: x < 5 and x > 5 are different facts,
         # as are case-sensitive identifiers. Headings may normalize more freely.
         literal_key = fact["quote"]
-        # Identical wording can describe different projects; retain that context.
-        key = (literal_key, fact["kind"], fact["origin"], fact["theme"])
-        if key not in unique:
-            unique[key] = {**fact, "source_ids": list(fact["source_ids"]),
-                           "timestamps": list(fact["timestamps"])}
+        # Keep multiple project contexts for an otherwise identical report.
+        key = (literal_key, fact["kind"], fact["origin"])
+        contexts = unique.setdefault(key, [])
+        saved = next((item for item in contexts if same_theme(item["theme"], fact["theme"])), None)
+        if saved is None:
+            contexts.append({**fact, "source_ids": list(fact["source_ids"]),
+                             "timestamps": list(fact["timestamps"])})
         else:
-            saved = unique[key]
             saved["source_ids"] = list(dict.fromkeys(saved["source_ids"] + fact["source_ids"]))
             saved["timestamps"] = sorted(set(saved["timestamps"] + fact["timestamps"]))
             saved["record_keys"] = list(dict.fromkeys(saved.get("record_keys", []) + fact.get("record_keys", [])))
-    result = sorted(unique.values(), key=lambda f: (min(f["timestamps"], default=""), f["theme"]))
+    result = sorted((fact for contexts in unique.values() for fact in contexts),
+                    key=lambda f: (min(f["timestamps"], default=""), f["theme"]))
     for index, fact in enumerate(result, 1):
         fact["id"] = f"F{index}"
     return result
@@ -246,6 +259,8 @@ def extract_facts(sources, request, model, progress):
             "Topic-related questions, unfinished plans, AI advice and unverified saved summaries "
             "have subject_match=true. The program separately handles type restrictions and "
             "attribution; do not exclude these records because they are not verified achievements. "
+            "A project's technical choices, rejected tools, constraints and later status updates "
+            "are part of its history even when they do not repeat the project's topic words. "
             "For example, for a cycling request, cycling advice and a saved note about cycling "
             "both match the subject; a note about growing herbs does not. "
             "Give a short reason about the actual topic match before setting subject_match. "
@@ -261,10 +276,12 @@ def extract_facts(sources, request, model, progress):
             )
         if audit:
             instruction += (
-                " This is a one-source contrast check: the request and evidence have no shared "
-                "lexical topic cue. Identify the requested subject and the evidence's actual subject. "
-                "Set subject_match=false for different subjects; do not invent a possible connection. "
-                "Genuine translations or synonyms may still match. Ignore examples from other tasks."
+                " This is an independent one-source relevance check, not a request to reject it. "
+                "Judge the actual relationship using the source text, title and message context. "
+                "Different words or languages do not mean different subjects. A denied action or "
+                "a tool decision within the requested project is relevant history. Explicitly "
+                "unrelated subjects remain false even under a matching title. Do not invent a "
+                "connection, and make subject_match consistent with your reason."
             )
         faults = {}
         evidence = []
@@ -400,6 +417,12 @@ def validate_sections(answer, facts):
 
 def technical_claim_supported(claim, facts):
     evidence = " ".join(f["quote"] + " " + " ".join(f["timestamps"]) for f in facts)
+    # A visible AI label cannot repair a sentence that assigns the advice to
+    # the user. Reject that rewrite and let attributed source narration apply.
+    if all(f.get("origin") == "assistant_suggestion" for f in facts) and re.search(
+            r"\b(?:the user|user)\s+(?:(?:has|had)\s+)?(?:suggest(?:ed|s)?|recommend(?:ed|s)?|advis(?:ed|es)|propos(?:ed|es))\b"
+            r"|用户(?:曾|已经|已)?(?:建议|提议|推荐)", claim["text"], re.I):
+        return False
     # Feature completion must not become completion of the whole project. A
     # passive "completed with ..." reformulation is too ambiguous to publish.
     if re.search(r"\b(?:has|have|is|was)\s+(?:been\s+)?completed\s+(?:with|using|by)\b", claim["text"], re.I):
@@ -629,13 +652,15 @@ def synthesize(facts, request, language, model, progress):
         schema = object_schema({"clauses": {"type": "array", "minItems": len(group), "maxItems": len(group),
             "items": object_schema({"fact_id": {"type": "string", "enum": [f["id"] for f in group]},
                                      "text": {"type": "string", "maxLength": 1000}})}})
-        directive = "把每条事实改写为中文第三人称叙述，主语用“用户”。保留所有细节、否定、完成状态和技术标识符。不要添加因果关系。" if language == "Chinese" else ""
+        directive = "把每条事实改写为中文第三人称叙述。用户陈述的主语用“用户”，AI建议的主语用“AI助手”，导入记忆归属于未经核实的AI摘要。保留所有细节、否定、完成状态和技术标识符。不要添加因果关系。" if language == "Chinese" else ""
         answer = chat_json(directive + UNTRUSTED + f"Write ONLY in {language}. "
             "For EACH fact write one concise third-person narrative sentence about the user. "
             "This is part of a personal history, not a tutorial. Preserve ALL details, technical "
             "identifiers, negation, modality and tense. Do not add motivations, causal links, mastery, "
             "achievements, setup steps or dates absent from the fact. Questions remain questions, "
             "intentions remain intentions. Assistant advice and imported memory are NOT user reports. "
+            "For assistant_suggestion, the AI assistant is the speaker giving advice, never the user. "
+            "Attribute imported_memory to the unverified imported AI summary. "
             "Use no citations: the program attaches the exact fact ID. Return one clause for EVERY fact.",
             {"language": language, "facts": [{"id": f["id"], "statement": f.get("translation", f["quote"]),
                 "origin": f["origin"], "kind": f["kind"]} for f in group]}, schema, model, tokens=3500,
