@@ -2,7 +2,7 @@
 
 **Turn research papers and AI conversation histories into knowledge you can check, keep and reuse.** LitScout finds and explains relevant arXiv papers. Memory Scout reconstructs your learning and project history from exported AI conversations, then lets you review, organize and maintain it in a local workspace.
 
-[![Watch the complete product demo — 4 minutes 34 seconds](https://github.com/user-attachments/assets/ef06b5f0-cc1e-4e25-bb58-42b81d6078b3)](https://github.com/user-attachments/assets/6a7bb02f-1a2b-418b-aaa5-f0ab3140d44b)
+<a href="#demo-video"><img src="https://github.com/user-attachments/assets/ef06b5f0-cc1e-4e25-bb58-42b81d6078b3" alt="Watch the complete product demo — 4 minutes 34 seconds" width="960"></a>
 
 **[Watch the demo](https://github.com/user-attachments/assets/6a7bb02f-1a2b-418b-aaa5-f0ab3140d44b)** · 4:34 · English captions · Fictional chat data · Real local Ollama inference and arXiv results
 
@@ -153,6 +153,10 @@ Run Memory Scout checks from `memory-scout-mvp/` with its environment active and
 ```
 
 See [integration verification and remaining limitations](memory-scout-mvp/INTEGRATION_REVIEW.md) for detailed evidence and [Memory Scout technical documentation](memory-scout-mvp/README.md) for storage, import security and diagnostics. Private archives, workspaces, caches and generated personal documents must stay out of Git.
+
+## Demo video
+
+https://github.com/user-attachments/assets/6a7bb02f-1a2b-418b-aaa5-f0ab3140d44b
 
 ## Repository layout
 
