@@ -391,7 +391,7 @@ def inspector(workspace):
         if not rows:
             st.caption("No claim mapping is stored for this draft.")
         for heading, text, fact_ids, origin in rows:
-            st.markdown(f"**{heading}** — {text}")
+            st.markdown(safe_preview(f"**{heading}** — {text}"))
             st.caption(f"{origin_label(origin)} · supported by " + (", ".join(fact_ids) or "no facts"))
 
 
