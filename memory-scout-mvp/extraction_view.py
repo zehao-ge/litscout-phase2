@@ -218,7 +218,7 @@ def render_result(workspace):
     st.text("Results for: " + result["request"])
     st.caption(f"Searched {report['searched_excerpts']:,}/{report['corpus_excerpts']:,} excerpts · "
                f"Model read {report['selected_excerpts']:,} evidence excerpts · "
-               f"{len(result['facts'])} consolidated facts")
+               f"{len(result['facts'])} consolidated facts. Searching everything does not mean the model read everything.")
     if report["omitted_by_context_budget"]:
         st.warning(f"All {report['searched_excerpts']:,} excerpts were searched. The model evidence budget "
                    f"excluded {report['omitted_by_context_budget']:,} matching/context excerpts. Increase the "

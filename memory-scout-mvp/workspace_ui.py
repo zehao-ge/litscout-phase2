@@ -4,6 +4,7 @@ import json
 
 import streamlit as st
 
+from evidence_labels import claims_for_facts, coverage_summary, date_caveat, origin_label, source_status, speaker_label
 from import_state import clear_results, invalidate_input
 from memory_pipeline import safe_preview
 from workspace import document_json, document_markdown
@@ -346,36 +347,52 @@ def inspector(workspace):
     if evidence.get("retrieval"):
         with st.expander("Source coverage", expanded=True):
             report = evidence["retrieval"]
-            st.caption(f"Searched {report['searched_excerpts']:,} / {report['corpus_excerpts']:,} excerpts")
-            st.caption(f"Model context: {report['selected_excerpts']:,} excerpts")
-            if report["omitted_by_context_budget"]:
-                st.warning(f"{report['omitted_by_context_budget']:,} candidate excerpts excluded by model context budget.")
+            message, partial = coverage_summary(report)
+            (st.warning if partial else st.caption)(message)
+        with st.expander("Coverage technical details"):
             st.json(report, expanded=False)
     facts = evidence.get("facts", [])
-    st.caption(f"{len(facts)} supporting facts · edits require user review")
+    st.caption(f"{len(facts)} supporting facts · Labels: You reported / AI suggestion / Imported AI memory summary")
+    if navigation == "Memory Library":
+        st.caption("Saved text may have been edited after these facts were checked. Edits are not automatically reverified.")
+    all_sources = evidence.get("sources", {})
     for fact in facts:
         with st.expander(fact["id"] + " · " + fact["kind"]):
             st.text(fact["quote"])
-            st.caption(fact["origin"] + " · " + (", ".join(fact["timestamps"]) or "No source timestamp"))
+            st.caption(origin_label(fact["origin"]) + f" · {len(fact['source_ids'])} source(s); dates are listed per source below")
+            status = source_status(fact, all_sources)
+            if status == "unavailable":
+                st.warning("All original sources for this fact are unavailable. The fact text remains but cannot be checked.")
+            elif status == "partial":
+                st.warning("Some original sources for this fact are unavailable.")
             for sid in fact["source_ids"]:
-                source = evidence.get("sources", {}).get(sid)
+                source = all_sources.get(sid)
                 if not source:
                     st.warning("Source unavailable: " + sid)
                     continue
                 st.text(source["conversation_title"])
-                st.caption(f"{source['platform']} · {source['source_type']} · {source['role']} · {source.get('message_time') or 'No timestamp'}")
+                st.caption(f"{source['platform']} · {source['source_type']} · {speaker_label(source)} · {source.get('message_time') or 'No timestamp'}")
+                st.caption(date_caveat(source))
                 if source["source_type"] == "saved_memory":
                     st.warning("Imported AI memory summary; unverified user context.")
                 if not source.get("available", True):
                     st.warning("Original source unavailable — removed from workspace. Derived document and fact text remain.")
                 else:
-                    st.text(source["excerpt"])
+                    if source["excerpt"].strip() == fact["quote"].strip():
+                        st.caption("Original excerpt matches the quote above.")
+                    else:
+                        st.text(source["excerpt"])
                     with st.expander("Full original message"):
                         st.text(source["message_text"])
                 with st.expander("Provenance IDs"):
                     st.code(json.dumps(source.get("evidence_references", []), ensure_ascii=False, indent=2), language="json")
     with st.expander("Claim-to-fact mapping"):
-        st.json(evidence.get("sections", []), expanded=False)
+        rows = claims_for_facts(evidence.get("sections", []))
+        if not rows:
+            st.caption("No claim mapping is stored for this draft.")
+        for heading, text, fact_ids, origin in rows:
+            st.markdown(f"**{heading}** — {text}")
+            st.caption(f"{origin_label(origin)} · supported by " + (", ".join(fact_ids) or "no facts"))
 
 
 def workspace_tools(workspace):
