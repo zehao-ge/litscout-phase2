@@ -1,101 +1,168 @@
-# LitScout
+# Memory Scout & LitScout
 
-LitScout helps with a literature review. A researcher asks a research question through a speech to text app, and the assistant searches arXiv, reads the papers it finds, screens each one against the question, and explains in plain words why the best ones are worth reading. It can also check papers that someone recommended to the researcher, and say if each citation is real.
+**Turn research papers and AI conversation histories into knowledge you can check, keep and reuse.** LitScout finds and explains relevant arXiv papers. Memory Scout reconstructs your learning and project history from exported AI conversations, then lets you review, organize and maintain it in a local workspace.
 
-Every LLM call runs on your own computer using llama3.2 for consistency across teams and teammates.
+[![Watch the complete product demo — 4 minutes 34 seconds](https://github.com/user-attachments/assets/ef06b5f0-cc1e-4e25-bb58-42b81d6078b3)](https://github.com/user-attachments/assets/6a7bb02f-1a2b-418b-aaa5-f0ab3140d44b)
 
-## Goals
+**[Watch the demo](https://github.com/user-attachments/assets/6a7bb02f-1a2b-418b-aaa5-f0ab3140d44b)** · 4:34 · English captions · Fictional chat data · Real local Ollama inference and arXiv results
 
-The assistant receives a researcher's request as a messy JSON object that looks like this:
+## What you can do
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| **LitScout** | A research question, including speech-to-text filler words, plus optional recommended arXiv DOIs | Relevant papers ranked by fit, real titles and links, abstract-supported reading reasons, summaries, study details, plain-language explanations and DOI verification |
+| **Memory Scout** | ChatGPT or Claude exports and a natural-language request in English or Chinese | A coherent, editable memory document linked to original messages, a folder-based Memory Library, document versions, persistent extraction history and portable exports |
+
+Both tools use local **Ollama / llama3.2**. User-facing model interactions use **`ollama.chat()`**. Memory Scout never sends imported conversations to arXiv or a cloud model. LitScout uses the public arXiv API for research queries and paper metadata.
+
+## Requirements and installation
+
+- Python 3.11 or later; development and verification used macOS.
+- [Ollama](https://ollama.com/) installed and running locally.
+- An installed `llama3.2` model. If needed, run `ollama pull llama3.2`, then confirm it appears in `ollama list`.
+- Internet access for initial dependency/model downloads and for LitScout's arXiv requests. Memory Scout inference and storage remain local.
+
+Clone the completed project branch:
+
+```bash
+git clone --branch phase3-memory-scout-mvp https://github.com/zehao-ge/litscout-phase2.git
+cd litscout-phase2
+```
+
+### Start Memory Scout
+
+From the repository root:
+
+```bash
+cd memory-scout-mvp
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python run.py
+```
+
+Open **http://127.0.0.1:8502**. On subsequent starts, run `memory-scout-mvp/.venv/bin/python memory-scout-mvp/run.py` from the repository root. The launcher listens only on `127.0.0.1`.
+
+### Run LitScout
+
+From the repository root, create its separate environment:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py request.json --output result.json
+```
+
+The optional `--audience` argument controls the explanation audience. If the input path is omitted, the program prompts for it. LitScout retains its original JSON command-line interface.
+
+## Memory Scout: first use
+
+1. Choose **New extraction**. In **02 Sources**, click **Load sample data** to explicitly import fictional multilingual learning/project history, or select your own export files and click **Import files**.
+2. Select the saved imports to analyze. Choose **Conversations**, **Saved memories**, or **Both** when those types are available.
+3. In **01 Extraction request**, describe the knowledge you want to reconstruct. For the sample, try:
+
+   > Summarize my Python learning progress and local expense tracker. Include completed work, decisions, unresolved problems and next goals.
+
+4. Check **03 Local model**, then open **04 Run extraction** and click **Extract information**. Retrieval searches the entire selected corpus. Selected evidence is processed in sequential batches within the model budget.
+5. Read the consolidated document. Open the **Inspector** to check original speakers, timestamps, source types and excerpts. User statements, assistant suggestions and imported saved memories remain distinguishable. Source existence is checked; semantic accuracy still needs human review.
+6. Edit the Markdown and apply your edits. Expand **Save draft to Memory Library**, choose a title and destination folder, then save. Extraction results start as drafts and do not automatically become Library documents.
+7. Use the Explorer to create folders/subfolders and documents. Open multiple document tabs, search existing documents, rename or move them, save updates or create a copy, and delete items through explicit controls. Nonempty folders cannot be deleted.
+8. Inspect document versions, compare changes, or restore an earlier version as a new one. Export Markdown or JSON containing the latest editor text and source references. Save changes to retain them after restarting the app.
+9. **Extraction History** reopens prior drafts without inference, displays coverage and processing status, compares saved results and restores requests for another extraction. **Sources** shows import statistics, warnings and original records.
+
+### Supported imports
+
+| Platform / source | Supported content |
+| --- | --- |
+| ChatGPT JSON or ZIP export | Conversation mappings, with the active branch followed to avoid mixing alternative branches |
+| Claude JSON or ZIP export | Conversations and visible message text; saved memories from `memories.json` |
+| Multiple JSON files | Supported sources are identified from their actual JSON structure and combined |
+
+Account information, Project metadata, attachments, thinking blocks and tool results are not imported as user statements. Visible text is preferred without duplicating copies in different fields. Missing dates are not invented. Saved memories remain AI-generated context, not automatically verified user testimony. Unsupported or skipped content is reported.
+
+ZIPs are inspected in memory. The importer validates paths and enforces limits on entry count, compressed/uncompressed sizes and compression ratio. It rejects unsafe paths, encrypted archives and unsupported formats. Current limits include 100 MB total, 20 MB per member, 1,000 ZIP entries, a 200:1 compression ratio and 100,000 excerpts. Excluded records and evidence-budget omissions are visible to the user.
+
+### Local workspace and privacy
+
+Three independent layers are persisted in SQLite:
+
+- **Sources:** imported original records, roles, timestamps, identifiers and provenance.
+- **Memory Library:** user-saved folders, editable documents, immutable document versions and evidence locators.
+- **Extraction History:** requests, source selections, processing status, coverage, drafts and references.
+
+The default location is **`~/.memory_scout/`**, outside the Git repository:
+
+```text
+~/.memory_scout/
+  workspace.db
+  sources/
+  backups/
+  exports/
+  logs/
+```
+
+An explicit **Import files** action retains original uploads and parsed records locally. Set `MEMORY_SCOUT_HOME` to a directory outside the repository for a separate workspace. Operational logs exclude full messages, prompts and model responses. The database and backups are not encrypted; protect your local account and disk.
+
+Overview provides **Workspace backup, restore & clear**. Backups contain the database and original sources. Restore validates a selected backup, preserves a pre-restore snapshot and replaces the workspace. Close other sessions first. Source deletion preserves document text and marks missing original evidence unavailable; existing backups may retain deleted source data. Clear workspace removes its local data and backups, while files already downloaded elsewhere remain. Review confirmation controls before deleting or restoring.
+
+### Retrieval and model limits
+
+Full-corpus bilingual retrieval is independent of the LLM context budget. The default evidence budget is 24,000 serialized UTF-8 bytes; model context is 16,384 tokens and each call has a 120-second timeout. The model does not read every matching excerpt: inspect the coverage report for selected and budget-excluded candidates. A small model can miss relevance, leave duplicates or produce awkward prose. Technical details, chronology and attribution must be reviewed before reuse.
+
+If Ollama is unavailable, check that its service is running at `127.0.0.1:11434` and that `llama3.2` is installed. A failed call reports its stage and diagnostic information; incomplete documents are not published. During demonstration preparation, a long request failed in query translation because model JSON output was truncated; the concise example above completed successfully. These runs do not establish a statistical reliability percentage.
+
+## LitScout: research questions and recommended papers
+
+Create a UTF-8 file such as `request.json`:
 
 ```json
 [
   {
-    "question": "umm so like, how do self-driving cars, you know, see the road when it snows?",
+    "question": "Umm, how can self-supervised protein language models learn representations for protein property prediction?",
     "papers": [
-      "10.48550/arXiv.1706.03762",
-      {"doi": "10.48550/arXiv.2101.99999", "title": "A paper my advisor told me about"}
+      "10.48550/arXiv.2007.06225",
+      {"doi": "10.48550/arXiv.1706.03762"},
+      "10.48550/arXiv.2101.99999"
     ]
   }
 ]
 ```
 
-- `question` is the research question as the researcher **spoke** it, with filler words from speech-to-text input, such as "umm", "like" and "you know".
-- `papers` is optional (it can be empty: `[]`). It holds papers that someone recommended to the researcher: an
-  arXiv DOI, or a paper as JSON data with a `doi` and some of `title` and `abstract`, possibly incorrect.
+`papers` is optional and may be empty. Recommended entries may be arXiv DOI strings or objects containing a `doi` and optional title/abstract. The program builds complementary search queries, fetches real arXiv records, screens relevance and ranks the accepted papers. It aims to return at least five relevant papers and explicitly warns when fewer are found. Recommendations use the retrieved abstracts rather than invented findings.
 
-The assistant must:
+The JSON result includes ranked papers with titles, arXiv links and reading reasons; analysis for selected papers; and `doi_checks`. A recommended paper can be **`real_and_relevant`**, **`real_but_irrelevant`**, or **`broken`** when no matching paper exists. API failures remain distinct from nonexistent citations. General publisher DOI resolution outside arXiv is not supported.
 
-1. **Work on papers it has not seen, for any research question.** Every paper comes from arXiv, and the question can
-   be on any topic.
-2. **Build its own search.** Create an appropriate search to be sent to arXiv using an API, pull in the details of the
-   papers that arXiv finds, and analyze each one for its fit with the research question.
-3. **Rank at least 5 papers.** Show the papers that best match the question in ranked order, best match first. For each
-   paper, give its title, its arXiv link, and **why** the researcher should read it. The reason must come from the
-   paper's own abstract, not from the LLM's trained memory.
-4. **Use the researcher's papers.** For each paper in `papers`, pull in the missing data if needed (title, abstract, link) from
-   the arXiv API. A paper that fits the question goes into the ranking.
-5. **Check that each citation is real.** For each paper that the researcher included in `papers`, the assistant checks with arXiv that it exists, and tells the researcher one of these:
-   - the paper is real and fits the question, so it is in the ranking;
-   - the paper is real but **does not fit** the question, so the assistant ignores it and says briefly why;  
-   - the DOI is **broken**: **no paper exists**.
+arXiv requests are sequential, rate-limited and cached, with bounded retries and backoff. A network failure or rate limit can prevent completion; do not interpret it as proof a citation is fake. Relevance and generated explanations still require review. The original CLI retains duplicated output-saving/printing blocks, so console messages can repeat; its implementation was preserved.
 
-   The assistant never shows a paper that does not exist, and never makes up a title, a link or a finding.
+## Verification and demo
 
-## Step 1: set up the team repository
+The 4:34 video demonstrates real application operations using fictional ChatGPT/Claude exports, including import, extraction, evidence inspection, editing, folders, saved documents, versions, exports, history and backup download. It also shows a read-only report of a real run of LitScout's original JSON workflow; that report is a video presentation of its output, not a new product web interface. Waiting time is condensed. Music is an original locally synthesized instrumental; captions explain the actions.
 
-1. **The team chooses one GitHub repository owner.** This person should:
-   1. Make the team repository as a copy of this repository (for example, click **Fork** on this repository's GitHub page).
-   2. On the team repository, add every teammate as a collaborator. To do this, each teammate must make a free GitHub account on https://github.com (if they do not have one) and share their user name with the repository owner. Each teammate accepts the email invitation.
-   3. Send the team repository's URL to the team.
-2. **Each person** clones the team repository onto their own computer. Each person copies their own tool file (such as `llm/screener.py`) and cases file (such as `data/my_cases/screener.json`) into the cloned folder.
-3. **Each person** runs their tool to check that it still works, then pushes their work to the team's GitHub repository, following the guidance shared in class. **Each person must pull, merge with their teammates' commits, and push their own commits under their own GitHub account in the team repository** (see the rubric below).
+- **Automated regression:** 134 Memory Scout tests passed on the integrated implementation. These are not a measured user-success rate.
+- **Live local inference:** four sequential fictional-data acceptance scripts passed for document reconstruction, imports, multilingual retrieval and workspace operations. They use real Ollama and Streamlit widgets; inference is not mocked.
+- **Browser demonstration:** all 172 selected excerpts were searched; 21 evidence excerpts produced 19 consolidated facts. Reviewed edits survived saving, version restoration and JSON/Markdown downloads. A fresh browser load reopened the saved document.
+- **Live LitScout run:** the demo request returned seven ranked papers, analyzed five and classified the three supplied DOIs as relevant, unrelated and nonexistent. The real arXiv/Ollama run completed in 126.5 seconds. This is one live case, not a claim that all ten evaluation scenarios passed.
 
-## Step 2: build the project together
+Run Memory Scout checks from `memory-scout-mvp/` with its environment active and Ollama running. Live scripts should run sequentially:
 
-Once everyone's work is in the team's GitHub repository, join all the tools into one tool. Your objective is described (it is vague intentionally) in "Goals" at the start of this README. The team should define the work to be done and divide this work as the team sees fit (see "Peer evaluation" in the rubric).
+```bash
+.venv/bin/python -B -m unittest discover -s tests -p 'test_*.py' -v
+.venv/bin/python -B tests/verify_local.py
+.venv/bin/python -B tests/verify_imports_local.py
+.venv/bin/python -B tests/verify_multilingual_local.py
+.venv/bin/python -B tests/verify_workspace_local.py
+```
 
-Plan to support each other and to teach each other what you are not familiar with. Agentic tools such as Claude Code and OpenAI Codex are permitted, but each person must be able to describe the code they committed in their own words.
+See [integration verification and remaining limitations](memory-scout-mvp/INTEGRATION_REVIEW.md) for detailed evidence and [Memory Scout technical documentation](memory-scout-mvp/README.md) for storage, import security and diagnostics. Private archives, workspaces, caches and generated personal documents must stay out of Git.
 
-## Step 3: try your assistant on the kinds of questions that will be tested
+## Repository layout
 
-Before you hand in, check that your assistant works as it should. Saeah will evaluate the project with 10 spoken research questions of her own, with filler words, one at a time. She gives each question as a JSON file in the format shown in "Goals", and runs your `main.py` on it. Write your own test files in the same format, on topics of your choice.
+```text
+main.py                  LitScout JSON entry point
+arxiv_api.py             Real paper retrieval and DOI lookup
+llm/                     Literature search, screening and paper analysis
+score.py, data/           Original module grading utilities and cases
+memory-scout-mvp/         Streamlit workspace, import/extraction engine and SQLite persistence
+memory-scout-mvp/tests/   Fictional fixtures, regression tests and live acceptance scripts
+```
 
-- **5 questions with no DOIs:** the assistant builds its own search and ranks at least 5 papers.
-- **3 questions with good arXiv DOIs:** papers that are real and fit the question. The assistant checks them, pulls in
-  their details, and uses them within the ranking if applicable, together with papers from its own search.
-- **2 questions with unrelated arXiv DOIs:** papers that do not fit the question, or DOIs that are broken. The assistant
-  tells the researcher that it ignores the paper and why, or that the DOI is broken and no paper exists. It still
-  ranks at least 5 papers from its own search.
-
-## Rubric
-
-**Total = 28 points: peer evaluation (15) + technical submission (13).**
-
-**Peer evaluation (15 points):** you will evaluate each of your teammates (not yourself) through the following questions.
-Your responses are confidential and will never be shared with teammates under any circumstance.
-
-| Question | Answer |
-|---|---|
-| Name | Their full name |
-| Proactively seeks solutions, moving the team forward | Number: 1–5 Likert scale |
-| Communicates respectfully | Number: 1–5 Likert scale |
-| Can be trusted to complete their assigned task on time | Number: 1–5 Likert scale |
-| Knows how and when to ask for help | Number: 1–5 Likert scale |
-| Strengths | What does this teammate do particularly well? Give at least one specific detail. |
-| Weaknesses | What are some specific ways this teammate could improve their contribution? Be constructive. |
-
-The Likert scale is as follows:
-- 5: strongly agree - 4: somewhat agree - 3: neutral - 2: somewhat disagree - 1: strongly disagree
-
-**Technical submission (13 points):**
-
-| Part | Points | Who | Full points when |
-|---|---|---|---|
-| Git merge | 1 | Each person | In the team repository's history, you have your own commits and at least one merge (a `git pull` that joined teammates' commits with yours). |
-| Code description | 2 | Each person | You describe, in your own words, the code that you contributed: what it does and how it works. |
-| 5 questions with no DOIs | 5 (1 each) | Whole team, shared equally | The assistant shows at least 5 papers in ranked order. Each paper is real (its arXiv link works) and fits the question. |
-| 3 questions with good DOIs | 3 (1 each) | Whole team, shared equally | As above, and the assistant says that each DOI is real, pulls in its title and abstract from arXiv, and possiblyuses the paper within the ranking. |
-| 2 questions with unrelated DOIs | 2 (1 each) | Whole team, shared equally | The assistant tells the researcher that it ignores the paper because it does not fit (with the reason), or that the DOI is broken and no paper exists. It still shows at least 5 ranked papers. |
-
-Everyone on the team gets the same points for the 10 questions. The Git merge point and the code description points are for each person.
+The two applications share the goal of selecting useful information and checking it against original evidence. They have separate entry points and environments; Memory Scout's private sources stay local.
